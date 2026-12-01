@@ -4,6 +4,8 @@ import pytest
 
 from framework.api.base_client import join_url
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.mark.parametrize(
     ("base", "path"),

@@ -21,6 +21,7 @@ src/framework/          installable package `framework` (src layout)
   ui/                   Playwright page objects / components
 tests/
   conftest.py           shared fixtures (config, API clients, auth)
+  unit/                 framework unit tests, no SUT (marker: unit)
   api/                  API tests (marker: api)
   ui/                   UI tests (marker: ui)
 load/                   Locust scenarios (dependency group `load`)
@@ -37,6 +38,7 @@ docker compose up -d --wait            # start SUT, block until healthcheck pass
 docker compose down                    # stop SUT
 uv sync --all-groups                   # install everything (dev + load groups)
 uv run pytest                          # all tests
+uv run pytest -m unit                  # framework unit tests (no SUT needed)
 uv run pytest -m api                   # API tests only
 uv run pytest -m ui                    # UI tests only
 uv run ruff check . && uv run ruff format --check .
@@ -65,5 +67,5 @@ Do not run `playwright install` unless asked.
 6. **Assertions** live in tests (or dedicated assertion helpers), not in page objects or clients.
    Clients return data; tests decide what is correct.
 7. **Style.** ruff (lint + format, line length 100) decides formatting. Keep functions small and
-   names descriptive; use markers `api` / `ui` / `smoke` (strict markers are enabled).
+   names descriptive; use markers `unit` / `api` / `ui` / `smoke` (strict markers are enabled).
 8. **Before you finish** a change, run ruff, mypy and pytest and make sure they pass.
