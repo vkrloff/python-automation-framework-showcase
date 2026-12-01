@@ -18,6 +18,7 @@ src/framework/          installable package `framework` (src layout)
   api/                  API clients wrapping requests.Session; return Pydantic models
   models/               Pydantic v2 models for every request/response payload
   data/                 test data factories (unique, randomized, typed)
+  reporting/            Allure metadata (environment, executor, defect categories)
   ui/                   Playwright page objects / components
 tests/
   conftest.py           shared fixtures (config, API clients, auth)
