@@ -67,6 +67,7 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
 xfail_strict = true
 markers = [
+    "unit: framework unit tests (no SUT needed)",
     "api: API-level tests (requests)",
     "ui: browser tests (Playwright)",
     "smoke: fast critical-path subset",

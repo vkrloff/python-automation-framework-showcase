@@ -1,5 +1,7 @@
 # juice-shop-qa
 
+[![CI](https://github.com/vkrloff/python-automation-framework-showcase/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vkrloff/python-automation-framework-showcase/actions/workflows/ci.yml)
+
 Test automation framework for [OWASP Juice Shop](https://owasp-juice.shop), built to show
 production-grade QA automation practice in Python: layered framework, strictly typed code,
 isolated tests, and CI-ready infrastructure.
