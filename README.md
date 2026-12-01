@@ -1,6 +1,7 @@
 # juice-shop-qa
 
 [![CI](https://github.com/vkrloff/python-automation-framework-showcase/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vkrloff/python-automation-framework-showcase/actions/workflows/ci.yml)
+[![Test report](https://img.shields.io/badge/test%20report-Allure-blue)](https://vkrloff.github.io/python-automation-framework-showcase/)
 
 Test automation framework for [OWASP Juice Shop](https://owasp-juice.shop), built to show
 production-grade QA automation practice in Python: layered framework, strictly typed code,
@@ -31,17 +32,41 @@ uv run pytest                      # run tests
 docker compose down                # stop Juice Shop
 ```
 
+## Test report
+
+The [latest report for `main`](https://vkrloff.github.io/python-automation-framework-showcase/) is published to GitHub Pages after every push, with the
+trend of the last 20 runs. Failures are grouped into product defects, infrastructure problems and
+test defects.
+
+**Local run** (needs Java and the
+[Allure 2 command line](https://allurereport.org/docs/v2/install/); CI uses Java 17):
+
+```bash
+uv run pytest -m "unit or api" --alluredir=allure-results --clean-alluredir
+JUICE_SHOP_IMAGE=$(docker compose config --images) uv run python -m framework.reporting
+allure serve allure-results        # generate the report and open it in a browser
+```
+
+**Pull request run** (no Java needed): download the report built by CI. Serve it over HTTP, because
+it does not load from `file://`.
+
+```bash
+gh run download <run-id> --name allure-report --dir allure-report
+python3 -m http.server --directory allure-report 8080    # then open http://localhost:8080
+```
+
 ## Layout
 
 ```
 src/framework/
-  api/      typed API clients
-  models/   Pydantic request/response models
-  data/     test data factories
-  ui/       Playwright page objects
+  api/       typed API clients
+  models/    Pydantic request/response models
+  data/      test data factories
+  reporting/ Allure metadata and defect categories
+  ui/        Playwright page objects
 tests/
-  api/      API tests
-  ui/       UI tests
-load/       Locust scenarios
-docs/       test strategy and design notes
+  api/       API tests
+  ui/        UI tests
+load/        Locust scenarios
+docs/        test strategy and design notes
 ```
