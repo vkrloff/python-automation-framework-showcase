@@ -20,6 +20,7 @@ pytestmark = pytest.mark.unit
 IMAGE = "bkimminich/juice-shop:v1.2.3"
 MERGE_SHA = "a" * 40
 HEAD_SHA = "b" * 40
+UI_TIMEOUT = "UI expectation timeout (check locator or product)"
 
 PUSH_ENV = {
     "GITHUB_ACTIONS": "true",
@@ -158,6 +159,54 @@ def test_local_run_omits_unknown_values(tmp_path: Path) -> None:
             "failed", "AssertionError: assert 200 == 201", "Product defects", id="assertion"
         ),
         pytest.param("broken", "KeyError: 'missing'", "Test defects", id="test-code-error"),
+        # Messages below are copied from real Playwright 1.65 failures.
+        pytest.param(
+            "failed",
+            "AssertionError: Locator expected to be visible\nActual value: None\n"
+            "Error: element(s) not found \nCall log:\n"
+            '  - Expect "to_be_visible" with timeout 5000ms',
+            UI_TIMEOUT,
+            id="ui-element-not-found",
+        ),
+        pytest.param(
+            "failed",
+            "AssertionError: Locator expected to have count '3'\nActual value: 0 \nCall log:",
+            UI_TIMEOUT,
+            id="ui-wrong-count",
+        ),
+        pytest.param(
+            "broken",
+            "playwright._impl._errors.TimeoutError: Locator.click: Timeout 1000ms exceeded.\n"
+            'Call log:\n  - waiting for get_by_role("button", name="Nope")',
+            UI_TIMEOUT,
+            id="ui-action-timeout",
+        ),
+        pytest.param(
+            "failed",
+            "AssertionError: Page URL expected to be 're.compile('#/basket$')'\n"
+            "Actual value: http://localhost:3000/#/login",
+            "Product defects",
+            id="ui-wrong-url",
+        ),
+        pytest.param(
+            "broken",
+            "playwright._impl._errors.Error: Page.goto: net::ERR_CONNECTION_REFUSED at "
+            "http://localhost:3000/\nCall log:",
+            "Infrastructure problems",
+            id="ui-sut-down",
+        ),
+        pytest.param(
+            "broken",
+            "playwright._impl._errors.Error: BrowserType.launch: Executable doesn't exist at /x",
+            "Infrastructure problems",
+            id="ui-browser-missing",
+        ),
+        pytest.param(
+            "broken",
+            "framework.errors.PreconditionError: term 'juice' must match 1 to 15 products",
+            "Test defects",
+            id="precondition",
+        ),
     ],
 )
 def test_category_rules(status: str, message: str, expected: str) -> None:

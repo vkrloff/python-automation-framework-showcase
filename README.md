@@ -32,6 +32,26 @@ uv run pytest                      # run tests
 docker compose down                # stop Juice Shop
 ```
 
+## UI tests
+
+UI tests use Playwright with Chromium. Install the browser once, then run them against the started
+Juice Shop:
+
+```bash
+uv run playwright install chromium     # once per Playwright version
+uv run pytest -m ui                    # headless
+uv run pytest -m ui --headed           # watch the browser
+```
+
+Each test gets a fresh browser context: the welcome banner and cookie consent are dismissed
+through cookies, and tests that need a signed-in user get one through the API, not the login form.
+For a failed test, a screenshot and a Playwright trace are attached to the Allure report and kept
+in `test-results/`:
+
+```bash
+uv run playwright show-trace test-results/<test>/trace.zip
+```
+
 ## Test report
 
 The [latest report for `main`](https://vkrloff.github.io/python-automation-framework-showcase/) is published to GitHub Pages after every push, with the
@@ -42,7 +62,7 @@ test defects.
 [Allure 2 command line](https://allurereport.org/docs/v2/install/); CI uses Java 17):
 
 ```bash
-uv run pytest -m "unit or api" --alluredir=allure-results --clean-alluredir
+uv run pytest --alluredir=allure-results --clean-alluredir
 JUICE_SHOP_IMAGE=$(docker compose config --images) uv run python -m framework.reporting
 allure serve allure-results        # generate the report and open it in a browser
 ```
