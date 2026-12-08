@@ -143,19 +143,46 @@ What the numbers say:
 results. No retries or serial fallbacks were added. If a test becomes flaky under xdist, find out
 whether the cause is test isolation or SUT concurrency before changing how it runs.
 
-### CI (GitHub-hosted `ubuntu-24.04`)
+### CI (GitHub-hosted `ubuntu-24.04`, 4 vCPU)
 
-> **Pending:** to be filled from runs of this branch with `ui_shards=1` and `ui_shards=2`.
+Commit d20e0f7: the PR run plus four manual runs, one at a time, with `ui_shards` = 1, 2, 1, 2.
+"UI wall" runs from the first UI job's start until `UI tests` finishes. "To report" runs from
+workflow start until the Allure report finishes. Manual runs do not deploy, so this is the
+comparable end point.
 
-| | Baseline (main, serial) | 1 shard + xdist | 2 shards + xdist |
-|---|---:|---:|---:|
-| UI wall clock (first UI job start → `UI tests` done) | 73 s | | |
-| "Run UI tests" step | 6 s | | |
-| Whole workflow | 131 s | | |
-| UI runner time (sum of UI jobs) | 73 s | | |
+| Run | Shards | UI wall | UI runner time | Chromium apt step per shard | pytest UI time per shard | To report |
+|---|---:|---:|---:|---|---|---:|
+| [baseline](https://github.com/vkrloff/python-automation-framework-showcase/actions/runs/48078227565) (main, serial) | 1 job | 73 s | 73 s | 24 s ¹ | 4.7 s | 113 s |
+| [PR](https://github.com/vkrloff/python-automation-framework-showcase/actions/runs/48095596062) | 1 | 128 s | 125 s | 82 s | 6.0 s | 211 s |
+| [manual](https://github.com/vkrloff/python-automation-framework-showcase/actions/runs/48095764814) | 1 | 62 s | 58 s | 12 s | 4.3 s | 272 s ² |
+| [manual](https://github.com/vkrloff/python-automation-framework-showcase/actions/runs/48098487464) | 1 | 64 s | 61 s | 14 s | 6.3 s | 109 s |
+| [manual](https://github.com/vkrloff/python-automation-framework-showcase/actions/runs/48096702256) | 2 | 470 s | 524 s | 18 s / 409 s | 3.3 s / 5.8 s | 510 s |
+| [manual](https://github.com/vkrloff/python-automation-framework-showcase/actions/runs/48098904002) | 2 | 491 s | 965 s | 437 s / 439 s | 6.2 s / 5.7 s | 534 s |
 
-Expected from the baseline: a second shard can save at most about 3 s of test time and costs a
-whole extra runner (about 45 to 70 s of setup), so the wall clock should not improve.
+¹ Browser-cache miss: the whole Chromium download plus system packages. On a cache hit only the
+system packages (`playwright install-deps`, i.e. apt) are installed.
+² The Allure report's artifact download finished in 6 s, then the action idled about 3 minutes
+before it exited. This happened once in 7 report jobs; the others took 15 to 19 s.
+
+What the CI numbers say:
+
+- **xdist does not speed up tests in CI either.** The UI tests take 4.3 to 6.3 s in pytest with
+  4 workers, against 4.7 s serially. Unit and API take 0.5 to 1.2 s, against 0.1 to 0.3 s, which
+  is worker start-up. Both are noise next to job setup.
+- **A second shard does not shorten the tests.** A shard with 2 or 3 UI tests still takes
+  3.3 to 6.2 s: each shard pays for worker and browser start-up and its own Juice Shop.
+- **Setup decides the wall clock.** Leaving out the apt step, a UI shard job takes 39 to 54 s, of
+  which the tests are about 5 s. A second shard roughly doubles UI runner time for no gain.
+- **The apt step is the biggest variable, and sharding multiplies the exposure.** Across nine
+  shard jobs (including a gate check with a forced failure), the cache-hit apt step took 12, 14,
+  18, 65, 82, 409, 437, 439 and 439 s. In the slow ones the Ubuntu mirror timed out and fell to
+  about 50 kB/s. The UI wall clock is the slowest shard, so every extra shard is one more chance
+  to hit this. All four slow cases came from 2-shard runs, but nine samples clustered in time
+  cannot show that sharding causes them. The step was already there before this change (PR #4).
+- **The gate works.** With a forced failure in one of two shards, the other shard still finished,
+  `UI tests` failed, and the report merged all 46 results (32 unit, 8 API, 6 UI).
+
+Conclusion: **sharding does not pay off at this size.** The default stays at 1 shard.
 
 ## Consequences
 
@@ -167,14 +194,22 @@ whole extra runner (about 45 to 70 s of setup), so the wall clock should not imp
 - CI has two more jobs (`Plan UI shards` and the `UI tests` gate, about 5 s each, off the critical
   path of the report).
 - **Sharding is in place but off (1 shard)** because at our size it does not pay off. Raise
-  `UI_SHARDS` (Settings → Variables) when the "Run UI tests" step takes longer than one shard's
-  setup (about 1 minute). Before adding shards, consider one Juice Shop container per worker,
-  because the SUT, not the runner, limits UI parallelism.
+  `UI_SHARDS` (Settings → Variables) when the "Run UI tests" step takes clearly longer than one
+  shard's setup (about 40 to 55 s without the apt step), and compare with a manual run first
+  (`gh workflow run ci.yml -f ui_shards=2`). Before adding shards, consider one Juice Shop
+  container per worker, because the SUT, not the runner, limits UI parallelism.
+- **Follow-up (separate change):** take apt off the UI job's critical path. Options are running
+  the job in Playwright's container image pinned to our Playwright version, or caching the
+  system packages. This matters more than sharding for UI wall-clock time today, and it has to be
+  done before sharding can pay off.
+- Watch the Allure report's artifact download. If the idle hang after download repeats, look at
+  the action's issues and consider a step timeout.
 
 ## Alternatives considered
 
-- **Serial UI tests only (`-n 0` for `-m ui`).** Rejected: parallel runs are how we prove test
-  isolation, and 2 to 4 workers are still slightly faster.
+- **Serial runs (no xdist), or xdist only for some suites.** No faster today, but rejected:
+  parallel runs on every commit keep proving that tests are independent, and they cost less than a
+  second. One default everywhere is simpler than per-suite exceptions.
 - **Fixed worker count in CI (`-n 4`).** Same as `auto` on current runners, and it would go stale
   if the runner size changed.
 - **Duration-based splitting now** (pytest-split with `.test_durations`). Nothing to balance with 5
