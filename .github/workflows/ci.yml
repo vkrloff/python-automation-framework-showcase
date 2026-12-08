@@ -4,6 +4,13 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Manual runs, e.g. to compare UI shard counts on one commit.
+  workflow_dispatch:
+    inputs:
+      ui_shards:
+        description: "UI shards (1-9); empty: the UI_SHARDS variable, else 1"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -75,6 +82,7 @@ jobs:
         with:
           name: allure-results-unit
           path: allure-results
+          if-no-files-found: error
 
   api:
     name: API tests
@@ -124,14 +132,44 @@ jobs:
         with:
           name: allure-results-api
           path: allure-results
+          if-no-files-found: error
 
       - name: Stop Juice Shop
         if: always()
         run: docker compose down
 
-  ui:
-    name: UI tests
-    needs: [lint, unit]
+  # Shard count: workflow_dispatch input, else the UI_SHARDS repository variable, else 1.
+  # One shard is the default because a shard's fixed setup (browser, Juice Shop) costs far more
+  # than the UI tests themselves; see docs/adr/0001-parallel-execution.md.
+  ui-plan:
+    name: Plan UI shards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      total: ${{ steps.plan.outputs.total }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - name: Compute shard list
+        id: plan
+        env:
+          UI_SHARDS: ${{ inputs.ui_shards || vars.UI_SHARDS || '1' }}
+        run: |
+          if ! [[ "$UI_SHARDS" =~ ^[1-9]$ ]]; then
+            echo "::error::UI shard count must be a number from 1 to 9, got '$UI_SHARDS'"
+            exit 1
+          fi
+          echo "total=$UI_SHARDS" >> "$GITHUB_OUTPUT"
+          echo "shards=$(jq -cn --argjson n "$UI_SHARDS" '[range(1; $n + 1)]')" >> "$GITHUB_OUTPUT"
+          echo "UI tests run in $UI_SHARDS shard(s)"
+
+  ui-shards:
+    name: UI shard ${{ matrix.shard }}/${{ needs.ui-plan.outputs.total }}
+    needs: [lint, unit, ui-plan]
+    # A failing shard must not cancel the others: every failure shows up in the same run.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.ui-plan.outputs.shards) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -175,8 +213,13 @@ jobs:
       - name: Start Juice Shop
         run: docker compose up -d --wait
 
+      # pytest-split gives every shard a disjoint part of the `-m ui` selection. Without a
+      # .test_durations file it splits by test count.
       - name: Run UI tests
-        run: uv run pytest -m ui --alluredir=allure-results
+        env:
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ needs.ui-plan.outputs.total }}
+        run: uv run pytest -m ui --splits "$TOTAL" --group "$SHARD" --alluredir=allure-results
 
       # Logs must be read before the container is removed below.
       - name: Print Juice Shop logs
@@ -187,15 +230,16 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: allure-results-ui
+          name: allure-results-ui-${{ matrix.shard }}
           path: allure-results
+          if-no-files-found: error
 
       # Kept by pytest-playwright for failed tests only; open with `playwright show-trace`.
       - name: Upload Playwright traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-traces
+          name: playwright-traces-ui-${{ matrix.shard }}
           path: test-results
           if-no-files-found: ignore
 
@@ -203,14 +247,38 @@ jobs:
         if: always()
         run: docker compose down
 
+  # The required status check. Matrix jobs report one check per shard, so this job gives the
+  # ruleset a stable name. It must run and fail for every outcome but success: GitHub counts a
+  # skipped required job as passed.
+  ui:
+    name: UI tests
+    needs: [ui-plan, ui-shards]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check UI shard results
+        env:
+          PLAN_RESULT: ${{ needs.ui-plan.result }}
+          SHARDS_RESULT: ${{ needs.ui-shards.result }}
+        run: |
+          echo "Plan: $PLAN_RESULT, shards: $SHARDS_RESULT"
+          if [[ "$PLAN_RESULT" != success || "$SHARDS_RESULT" != success ]]; then
+            echo "::error::UI tests did not pass in every shard"
+            exit 1
+          fi
+
   report:
     name: Allure report
-    needs: [unit, api, ui]
+    # Depends on the shards, not the "UI tests" gate: the gate also fails when the shards never
+    # ran, and then there are no results to report.
+    needs: [unit, api, ui-shards]
     # Failed API and UI tests must be reported too, but not a run without their results.
+    # A matrix job's result is `failure` when any shard failed.
     if: >-
       ${{ !cancelled() && needs.unit.result == 'success'
       && contains(fromJSON('["success", "failure"]'), needs.api.result)
-      && contains(fromJSON('["success", "failure"]'), needs.ui.result) }}
+      && contains(fromJSON('["success", "failure"]'), needs.ui-shards.result) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -218,23 +286,20 @@ jobs:
       ALLURE_SHA256: 83021e2c02e9a3487df249ef7bbf51c1b9f23b722bd288c6d1785609303e0df8
       PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
     steps:
-      - name: Download unit test results
+      # Unit, API and every UI shard into one folder. Result files have unique (UUID) names, and
+      # only the API job writes the launch metadata files, so nothing is overwritten.
+      - name: Download test results
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: allure-results-unit
+          pattern: allure-results-*
+          merge-multiple: true
           path: allure-results
 
-      - name: Download API test results
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: allure-results-api
-          path: allure-results
-
-      - name: Download UI test results
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: allure-results-ui
-          path: allure-results
+      - name: Count merged results
+        run: |
+          count=$(find allure-results -maxdepth 1 -name '*-result.json' | wc -l)
+          echo "Merged $count test results"
+          echo "Merged **$count** test results into the report." >> "$GITHUB_STEP_SUMMARY"
 
       # A deployment replaces the whole site, so the published report is the history store.
       # Only 404 means "no history yet"; any other error fails the job instead of losing history.

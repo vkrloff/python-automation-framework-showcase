@@ -32,6 +32,22 @@ uv run pytest                      # run tests
 docker compose down                # stop Juice Shop
 ```
 
+## Parallel runs
+
+Tests run in parallel by default with [pytest-xdist](https://pytest-xdist.readthedocs.io/)
+(`-n auto --dist worksteal`, one worker per CPU). Every test sets up its own data, so any order and
+any worker split must pass. To debug in a single process, for example with `breakpoint()`,
+`--headed` or `--playwright-debug`, pass `-n 0`:
+
+```bash
+uv run pytest -m ui -n 0 --headed
+```
+
+In CI the UI tests can also be split across runners (shards). The shard count comes from the
+`UI_SHARDS` repository variable (1 to 9, default 1), or from the `ui_shards` input of a manual run.
+At the current suite size one shard is the fastest. The reasoning and the measurements are in
+[ADR 0001](docs/adr/0001-parallel-execution.md).
+
 ## UI tests
 
 UI tests use Playwright with Chromium. Install the browser once, then run them against the started
@@ -46,10 +62,10 @@ uv run pytest -m ui --headed           # watch the browser
 Each test gets a fresh browser context: the welcome banner and cookie consent are dismissed
 through cookies, and tests that need a signed-in user get one through the API, not the login form.
 For a failed test, a screenshot and a Playwright trace are attached to the Allure report and kept
-in `test-results/`:
+in `test-results/`, in one folder per xdist worker (no worker folder with `-n 0`):
 
 ```bash
-uv run playwright show-trace test-results/<test>/trace.zip
+uv run playwright show-trace test-results/<worker>/<test>/trace.zip
 ```
 
 ## Test report
@@ -88,5 +104,5 @@ tests/
   api/       API tests
   ui/        UI tests
 load/        Locust scenarios
-docs/        test strategy and design notes
+docs/adr/    architecture decision records
 ```
