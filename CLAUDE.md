@@ -30,6 +30,7 @@ tests/
   ui/                   UI tests (marker: ui)
 load/                   Locust scenarios (dependency group `load`)
 docs/                   test strategy, design notes
+  adr/                  architecture decision records (copy 0000-template.md)
 ```
 
 Layering: `tests -> framework.ui / framework.api -> framework.models`. Tests never use raw
@@ -41,7 +42,8 @@ Layering: `tests -> framework.ui / framework.api -> framework.models`. Tests nev
 docker compose up -d --wait            # start SUT, block until healthcheck passes
 docker compose down                    # stop SUT
 uv sync --all-groups                   # install everything (dev + load groups)
-uv run pytest                          # all tests
+uv run pytest                          # all tests, in parallel (xdist `-n auto` in addopts)
+uv run pytest -n 0                     # single process, for debugging
 uv run pytest -m unit                  # framework unit tests (no SUT needed)
 uv run pytest -m api                   # API tests only
 uv run pytest -m ui                    # UI tests only
