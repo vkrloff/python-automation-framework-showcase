@@ -1,25 +1,56 @@
 [
   {
     "name": "Infrastructure problems",
-    "matchedStatuses": ["broken"],
+    "matchedStatuses": [
+      "broken"
+    ],
     "messageRegex": ".*requests\\.exceptions\\.(ConnectionError|ConnectTimeout|ReadTimeout|ChunkedEncodingError).*"
   },
   {
+    "name": "Infrastructure problems",
+    "matchedStatuses": [
+      "broken"
+    ],
+    "messageRegex": ".*playwright\\._impl\\._errors\\.Error: (BrowserType\\.launch|.*net::ERR_CONNECTION_REFUSED).*"
+  },
+  {
     "name": "Product defects: API contract",
-    "matchedStatuses": ["broken"],
+    "matchedStatuses": [
+      "broken"
+    ],
     "messageRegex": ".*\\d+ validation errors? for \\w+Response\\b.*"
   },
   {
+    "name": "UI expectation timeout (check locator or product)",
+    "matchedStatuses": [
+      "failed"
+    ],
+    "messageRegex": ".*Locator expected .*"
+  },
+  {
+    "name": "UI expectation timeout (check locator or product)",
+    "matchedStatuses": [
+      "broken"
+    ],
+    "messageRegex": ".*playwright\\._impl\\._errors\\.TimeoutError: .*Timeout \\d+ms exceeded.*"
+  },
+  {
     "name": "Product defects",
-    "matchedStatuses": ["broken"],
+    "matchedStatuses": [
+      "broken"
+    ],
     "messageRegex": ".*requests\\.exceptions\\.HTTPError: 5\\d\\d .*"
   },
   {
     "name": "Product defects",
-    "matchedStatuses": ["failed"]
+    "matchedStatuses": [
+      "failed"
+    ]
   },
   {
     "name": "Test defects",
-    "matchedStatuses": ["broken"]
+    "matchedStatuses": [
+      "broken"
+    ]
   }
 ]

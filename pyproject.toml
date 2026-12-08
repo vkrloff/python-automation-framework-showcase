@@ -54,6 +54,10 @@ python_version = "3.13"
 strict = true
 warn_unreachable = true
 files = ["src", "tests", "load"]
+# Module names from the paths (tests/ui/conftest.py -> tests.ui.conftest), so the conftest.py
+# files of different test folders do not clash.
+mypy_path = "src"
+explicit_package_bases = true
 plugins = ["pydantic.mypy"]
 
 [tool.pydantic-mypy]
@@ -64,7 +68,10 @@ warn_required_dynamic_aliases = true
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
+# Playwright keeps a screenshot and a trace only for failed UI tests (tests/ui/conftest.py
+# attaches them to Allure); tests that do not use a browser are not affected.
+addopts = """-ra --strict-markers --strict-config --import-mode=importlib
+    --screenshot=only-on-failure --tracing=retain-on-failure"""
 xfail_strict = true
 markers = [
     "unit: framework unit tests (no SUT needed)",

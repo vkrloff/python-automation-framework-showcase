@@ -19,7 +19,10 @@ src/framework/          installable package `framework` (src layout)
   models/               Pydantic v2 models for every request/response payload
   data/                 test data factories (unique, randomized, typed)
   reporting/            Allure metadata (environment, executor, defect categories)
-  ui/                   Playwright page objects / components
+  ui/                   Playwright UI layer
+    pages/              page objects, one per SPA route
+    components/         navbar, product card, dialogs
+    browser_state.py    dismissed popups and API-based sign-in for a browser context
 tests/
   conftest.py           shared fixtures (config, API clients, auth)
   unit/                 framework unit tests, no SUT (marker: unit)
