@@ -1,13 +1,23 @@
 """Shared pytest fixtures: settings, API clients and per-test users."""
 
 from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
-from framework.api import AuthClient, ProductsClient
+from framework.api import (
+    AuthClient,
+    BaseApiClient,
+    BasketClient,
+    CheckoutClient,
+    OrdersClient,
+    ProductsClient,
+)
 from framework.config import Settings, get_settings
-from framework.data import RegisteredAccount, UserFactory
+from framework.data import RegisteredAccount, UserFactory, pick_product_in_stock
+from framework.errors import PreconditionError
+from framework.models import Authentication, Product
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -57,6 +67,21 @@ def products_client(settings: Settings) -> Iterator[ProductsClient]:
 
 
 @pytest.fixture
+def product_in_stock(products_client: ProductsClient) -> Product:
+    """A product a user can order one unit of: the best-stocked one (see `pick_product_in_stock`).
+
+    Stock is shared by all tests and runs against the same database, so it is checked, not assumed.
+    """
+    product = pick_product_in_stock(
+        products_client.list_products(), products_client.list_stock(), quantity=1
+    )
+    if product is None:
+        msg = "no product has 1 unit in stock and a per-user limit that allows ordering it"
+        raise PreconditionError(msg)
+    return product
+
+
+@pytest.fixture
 def registered_user(auth_client: AuthClient) -> RegisteredAccount:
     """A fresh user, registered through the API, for every test."""
     credentials = UserFactory.build()
@@ -72,4 +97,48 @@ def authenticated_client(
     with AuthClient(settings) as client:
         authentication = client.login(registered_user.credentials.to_login_request())
         client.set_auth_token(authentication.token)
+        yield client
+
+
+@pytest.fixture
+def user_authentication(
+    auth_client: AuthClient, registered_user: RegisteredAccount
+) -> Authentication:
+    """`registered_user`'s session (token, basket id), shared by API clients and the browser."""
+    return auth_client.login(registered_user.credentials.to_login_request())
+
+
+@contextmanager
+def _signed_in[C: BaseApiClient](
+    client_type: type[C], settings: Settings, authentication: Authentication
+) -> Iterator[C]:
+    with client_type(settings) as client:
+        client.set_auth_token(authentication.token)
+        yield client
+
+
+@pytest.fixture
+def checkout_client(
+    settings: Settings, user_authentication: Authentication
+) -> Iterator[CheckoutClient]:
+    """Addresses, cards and delivery methods of `registered_user`."""
+    with _signed_in(CheckoutClient, settings, user_authentication) as client:
+        yield client
+
+
+@pytest.fixture
+def basket_client(
+    settings: Settings, user_authentication: Authentication
+) -> Iterator[BasketClient]:
+    """The basket of `registered_user` (its id is `user_authentication.bid`)."""
+    with _signed_in(BasketClient, settings, user_authentication) as client:
+        yield client
+
+
+@pytest.fixture
+def orders_client(
+    settings: Settings, user_authentication: Authentication
+) -> Iterator[OrdersClient]:
+    """Order tracking, as `registered_user`."""
+    with _signed_in(OrdersClient, settings, user_authentication) as client:
         yield client

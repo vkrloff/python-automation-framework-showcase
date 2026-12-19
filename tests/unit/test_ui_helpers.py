@@ -1,11 +1,12 @@
 """UI helpers that need no browser: price rendering and the sign-in script."""
 
 import json
+from decimal import Decimal
 
 import pytest
 
 from framework.models import Authentication
-from framework.ui import format_price
+from framework.ui import format_amount, format_price, mask_card_number
 from framework.ui.browser_state import session_script
 
 pytestmark = pytest.mark.unit
@@ -17,6 +18,22 @@ pytestmark = pytest.mark.unit
 )
 def test_format_price_matches_javascript(price: float, shown: str) -> None:
     assert format_price(price) == shown
+
+
+def test_format_price_accepts_decimals() -> None:
+    assert format_price(Decimal("1.99") + Decimal("0.99")) == "2.98¤"
+
+
+@pytest.mark.parametrize(
+    ("amount", "shown"),
+    [(0.5, "0.50¤"), (0.0, "0.00¤"), (Decimal("4.98"), "4.98¤"), (5000.0, "5000.00¤")],
+)
+def test_format_amount_matches_to_fixed_2(amount: float | Decimal, shown: str) -> None:
+    assert format_amount(amount) == shown
+
+
+def test_mask_card_number_keeps_last_four_digits() -> None:
+    assert mask_card_number(4111111111111111) == "************1111"
 
 
 def test_session_script_escapes_values() -> None:

@@ -1,6 +1,6 @@
 """Base classes and shared types for API models."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, PlainSerializer, SecretStr
 from pydantic.alias_generators import to_camel
@@ -34,3 +34,10 @@ class ApiRequest(ApiModel):
     """Base for request payloads: unknown fields are rejected so typos fail fast."""
 
     model_config = ConfigDict(extra="forbid")
+
+
+class DataResponse[T](ApiModel):
+    """The `{"status": "success", "data": ...}` envelope that most Juice Shop endpoints return."""
+
+    status: Literal["success"]
+    data: T
