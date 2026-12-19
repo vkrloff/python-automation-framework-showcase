@@ -117,7 +117,8 @@ up by one and the form clears. Your own review appears in the list with your ema
     too unless onboarding is skipped (already done in [tests/ui/conftest.py](../../tests/ui/conftest.py)).
     Making the dialog locator safer (filter by its heading) would remove this dependency.
   - The expansion-panel animation: use web-first `expect`.
-- **Not explored:** what a guest sees in the review form.
+- **Guest (checked 2026-12-19):** a guest gets no review form. The dialog has only the Reviews
+  expander and Close, so review tests need a signed-in user.
 
 ## 4. Unauthenticated user and the basket
 
@@ -210,6 +211,14 @@ The search box keeps the old term even after navigating or logging out.
 - Playwright matches a regex against an element's raw text. The SPA's message texts are padded with
   whitespace, so anchored patterns (`^…$`) never match them.
 
+**Found while automating registration** (2026-12-19):
+
+- The security-question select does not open until its options have loaded from
+  `GET /api/SecurityQuestions/` (with a trailing slash). A click that comes earlier does
+  nothing, so `RegisterPage.open()` waits for that response.
+- `GET /rest/user/security-question?email=` returns the question a user chose, and `{}` for an
+  unknown email. That gives an API check on the second registration request.
+
 ---
 
 ## Scenarios to automate (6)
@@ -230,6 +239,7 @@ The search box keeps the old term even after navigating or logging out.
 - The 160-character review limit: that is the browser's native `maxlength` doing the work.
 - The cosmetic text issues.
 
-**Automation status:** the first PR covers scenarios 1 (checkout) and 5 (guest basket) together with their
-API layer. A second PR covers scenarios 2, 3, 4 and 6: registration, validation, the review and the
-no-results search.
+**Automation status:** all six scenarios are automated. Scenarios 1 (checkout) and 5 (guest
+basket) are in `tests/ui/test_checkout.py` and `tests/ui/test_guest_basket.py`. Scenarios 2 and 3
+(registration and validation) are in `tests/ui/test_registration.py`, 4 (review) in
+`tests/ui/test_product_review.py` and 6 (no-results search) in `tests/ui/test_search.py`.

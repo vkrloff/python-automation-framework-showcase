@@ -8,6 +8,7 @@ from framework.ui.pages.login_page import LoginPage
 from framework.ui.pages.order_completion_page import OrderCompletionPage
 from framework.ui.pages.order_summary_page import OrderSummaryPage
 from framework.ui.pages.payment_page import PaymentPage
+from framework.ui.pages.register_page import RegisterField, RegisterPage
 from framework.ui.pages.search_page import SearchPage
 
 __all__ = [
@@ -19,5 +20,7 @@ __all__ = [
     "OrderCompletionPage",
     "OrderSummaryPage",
     "PaymentPage",
+    "RegisterField",
+    "RegisterPage",
     "SearchPage",
 ]

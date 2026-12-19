@@ -2,7 +2,13 @@
 
 import pytest
 
-from framework.data import AddressFactory, CardFactory, pick_product_in_stock
+from framework.data import (
+    AddressFactory,
+    CardFactory,
+    ReviewFactory,
+    UserFactory,
+    pick_product_in_stock,
+)
 from framework.models import Product, StockLevel
 
 pytestmark = pytest.mark.unit
@@ -87,3 +93,17 @@ def test_address_factory_names_are_unique() -> None:
     names = {AddressFactory.build().full_name for _ in range(50)}
 
     assert len(names) == 50
+
+
+def test_review_texts_are_unique_and_fit_the_field() -> None:
+    texts = {ReviewFactory.text() for _ in range(50)}
+
+    assert len(texts) == 50
+    assert all(len(text) <= ReviewFactory.MAX_LENGTH for text in texts)
+
+
+def test_security_answers_are_unique() -> None:
+    answers = {UserFactory.security_answer() for _ in range(50)}
+
+    assert len(answers) == 50
+    assert all(answers)

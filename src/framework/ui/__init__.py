@@ -4,7 +4,13 @@ Page objects express user actions and expose locators; tests make the assertions
 """
 
 from framework.ui.browser_state import sign_in, skip_onboarding
-from framework.ui.components import Navbar, ProductCard, ProductDetailsDialog, row_with_cell
+from framework.ui.components import (
+    Navbar,
+    ProductCard,
+    ProductDetailsDialog,
+    ReviewEntry,
+    row_with_cell,
+)
 from framework.ui.formatting import format_amount, format_price, mask_card_number
 from framework.ui.pages import (
     AddressSelectPage,
@@ -15,6 +21,8 @@ from framework.ui.pages import (
     OrderCompletionPage,
     OrderSummaryPage,
     PaymentPage,
+    RegisterField,
+    RegisterPage,
     SearchPage,
 )
 
@@ -30,6 +38,9 @@ __all__ = [
     "PaymentPage",
     "ProductCard",
     "ProductDetailsDialog",
+    "RegisterField",
+    "RegisterPage",
+    "ReviewEntry",
     "SearchPage",
     "format_amount",
     "format_price",

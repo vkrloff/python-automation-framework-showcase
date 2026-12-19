@@ -1,4 +1,4 @@
-"""User registration and identity models (`/api/Users`, `/rest/user/whoami`)."""
+"""User registration, identity and security question models (`/api/Users`, `/rest/user/*`)."""
 
 from typing import Literal
 
@@ -38,3 +38,16 @@ class WhoAmIResponse(ApiModel):
     @classmethod
     def _empty_object_is_anonymous(cls, value: object) -> object:
         return None if value == {} else value
+
+
+class SecurityQuestion(ApiModel):
+    """A question a user picks at registration, to reset the password later."""
+
+    id: int
+    question: str
+
+
+class UserSecurityQuestionResponse(ApiModel):
+    """`/rest/user/security-question?email=`. It answers `{}` for an unknown email."""
+
+    question: SecurityQuestion | None = None
