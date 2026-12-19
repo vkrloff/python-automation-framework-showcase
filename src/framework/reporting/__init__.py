@@ -1,4 +1,5 @@
-"""Allure report metadata (environment, executor, defect categories) and report totals."""
+"""Allure report metadata (environment, executor, defect categories), report totals and lookup
+of one test's failure in raw results."""
 
 from framework.reporting.allure_metadata import (
     Category,

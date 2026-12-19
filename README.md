@@ -146,6 +146,52 @@ NEEDS='{"api": {"result": "failure"}}' COMMIT_SUBJECT="$(git log -1 --format=%s)
 uv run python -m framework.notifications --output slack-payload.json
 ```
 
+## Filing Jira bugs from CI failures
+
+After you have triaged a failed CI test as a product bug, the
+[`/file-jira-bug`](.claude/skills/file-jira-bug/SKILL.md) [Claude Code skill](https://code.claude.com/docs/en/skills)
+does the paperwork:
+
+```text
+/file-jira-bug https://github.com/<owner>/<repo>/actions/runs/<run-id> tests/api/test_products.py::test_search[apple]
+```
+
+The test can be a node id, `module#function` or a test name. The skill:
+
+1. downloads the run's `allure-results-*` artifacts with `gh` and extracts that test's result
+   with `python -m framework.reporting.find_failure` (error, Allure steps, curl and screenshot
+   attachments, parameters, environment);
+2. searches Jira for open issues about the same test, by a `ci-test-<id>` label that stays the
+   same across runs and parameter sets, and offers to comment on one instead;
+3. drafts the issue: summary, steps to reproduce from the Allure steps, expected and actual
+   result, environment (Juice Shop image, commit, branch), links to the CI run and the Allure
+   report, labels `ci-found`, `ci-test-<id>` and `api`/`ui`;
+4. shows the full draft and creates nothing until you confirm; then returns the issue link.
+
+It only runs when you type the command (`disable-model-invocation`); Claude never starts it on
+its own. Only read-only calls are pre-approved: creating an issue or a comment also asks for
+permission.
+
+**Setup** (once):
+
+1. Jira access goes through the official
+   [Atlassian Rovo MCP server](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/)
+   with OAuth, declared in [`.mcp.json`](.mcp.json). There is no Jira token anywhere. Run `/mcp`
+   in Claude Code, approve the project server **atlassian** and sign in in the browser. It acts
+   with your own Jira permissions; an org admin can revoke the access.
+2. Name the Jira target in your `.env` (not secret, but per user; see `.env.example`):
+
+   ```bash
+   JIRA_SITE=your-site.atlassian.net
+   JIRA_PROJECT_KEY=JSQA
+   JIRA_ISSUE_TYPE=Bug        # optional, default Bug
+   ```
+
+3. `gh auth status` must show a login that can read the repository's Actions artifacts.
+
+Artifacts expire after the repository's retention period (90 days by default); after that the
+skill cannot read the run.
+
 ## Layout
 
 ```
@@ -154,7 +200,7 @@ src/framework/
   models/    Pydantic request/response models
   data/      test data factories
   notifications/ Slack notify policy and Block Kit message for CI
-  reporting/ Allure metadata, defect categories and report totals
+  reporting/ Allure metadata, defect categories, report totals, failure lookup
   ui/        Playwright page objects
 tests/
   api/       API tests
@@ -162,4 +208,5 @@ tests/
 load/        Locust scenarios
 docs/adr/    architecture decision records
 docs/exploratory/  exploratory testing session reports
+.claude/skills/     Claude Code skills (/file-jira-bug)
 ```
