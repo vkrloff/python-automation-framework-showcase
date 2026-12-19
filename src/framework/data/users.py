@@ -45,6 +45,11 @@ class UserFactory:
         )
 
     @staticmethod
+    def security_answer() -> str:
+        """An answer to the security question asked at registration through the UI."""
+        return f"answer-{uuid4().hex[:12]}"
+
+    @staticmethod
     def _random_password() -> str:
         # Random part plus a fixed suffix that covers upper, lower, digit and symbol rules.
         return f"{secrets.token_urlsafe(12)}Aa1!"

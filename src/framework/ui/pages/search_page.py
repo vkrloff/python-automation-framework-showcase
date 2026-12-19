@@ -18,6 +18,10 @@ class SearchPage(BasePage):
         self.product_names = self.product_cards.get_by_role(
             "button", name=ProductCard.DETAILS_BUTTON_NAME
         )
+        self.no_results_image = page.get_by_role("main").get_by_role("img", name="No results found")
+        """Shown instead of the grid once a search has matched nothing."""
+        self.paginator_status = page.get_by_role("main").get_by_role("status")
+        """Reads e.g. "1 - 12 of 35" (with an en dash), or "0 of 0" when nothing matched."""
         self._page_size_select = page.get_by_role("combobox", name="Items per page:")
 
     def open(self, query: str | None = None) -> Self:
