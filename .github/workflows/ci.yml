@@ -11,6 +11,13 @@ on:
         description: "UI shards (1-9); empty: the UI_SHARDS variable, else 1"
         required: false
         type: string
+      # Checks the Slack setup end to end (secret, action, webhook) on any branch, because a real
+      # notification needs a failed or fixed main.
+      slack_test:
+        description: "Send a [TEST] Slack message whatever the result (checks the webhook setup)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -329,6 +336,16 @@ jobs:
       - name: Generate report
         run: allure generate allure-results --clean --output allure-report
 
+      # The test totals for the Slack message, for the runs that can notify.
+      - name: Upload report summary
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.slack_test }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: allure-summary
+          path: allure-report/widgets/summary.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload report (pull request)
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -350,6 +367,8 @@ jobs:
       && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     # Runs no third-party code: the report is generated in a job without these permissions.
     permissions:
       pages: write
@@ -364,3 +383,111 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Posts to Slack after a push to main: every failure, and the first success after a failure
+  # ("fixed"). Pull requests never notify; a manual run with `slack_test` always does, prefixed
+  # with [TEST]. The policy and the message live in framework.notifications (unit tested).
+  # continue-on-error: a Slack outage or a notify bug shows on this job, but never changes the
+  # result of the run. Not a required check.
+  notify:
+    name: Slack notification
+    needs: [lint, unit, api, ui, report, deploy-report]
+    if: >-
+      ${{ always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main')
+      || inputs.slack_test) }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # list earlier runs of this workflow
+      contents: read
+    steps:
+      # Only fetches. Python picks the previous run by run number, so a newer run that finished
+      # first cannot flip "fixed". An API error makes the previous result unknown: a failure still
+      # notifies, a success stays quiet.
+      - name: Fetch previous main runs
+        id: previous
+        if: ${{ !inputs.slack_test }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          workflow_file=$(basename "${GITHUB_WORKFLOW_REF%%@*}")
+          runs_url="repos/$GITHUB_REPOSITORY/actions/workflows/$workflow_file/runs"
+          if ! gh api "$runs_url?branch=main&event=push&status=completed&per_page=50" \
+            > "$RUNNER_TEMP/main-runs.json"; then
+            echo "::warning::Could not list previous main runs"
+            rm -f "$RUNNER_TEMP/main-runs.json"
+          fi
+          # A re-run repairs its own previous attempt, so that is the run to compare with.
+          if (( GITHUB_RUN_ATTEMPT > 1 )); then
+            attempt_url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$((GITHUB_RUN_ATTEMPT - 1))"
+            if conclusion=$(gh api "$attempt_url" --jq '.conclusion // ""'); then
+              echo "previous_attempt=$conclusion" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::Could not read the previous attempt of this run"
+            fi
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --all-groups
+
+      # Missing when no report was generated; the message then says so.
+      - name: Download report summary
+        if: needs.report.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: allure-summary
+          path: allure-summary
+
+      # Values reach the script only through env. The commit comes from git, because
+      # workflow_dispatch has no head_commit in its event.
+      - name: Build Slack message
+        id: message
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          PREVIOUS_ATTEMPT_CONCLUSION: ${{ steps.previous.outputs.previous_attempt }}
+          SLACK_TEST: ${{ inputs.slack_test }}
+          REPORT_URL: ${{ needs.deploy-report.outputs.page_url }}
+        run: |
+          COMMIT_SUBJECT=$(git log -1 --format=%s)
+          COMMIT_AUTHOR=$(git log -1 --format=%an)
+          export COMMIT_SUBJECT COMMIT_AUTHOR
+          uv run python -m framework.notifications \
+            --summary allure-summary/summary.json \
+            --runs "$RUNNER_TEMP/main-runs.json" \
+            --output slack-payload.json
+
+      # Secrets cannot be used in `if:`. Only this step and the next one see the webhook URL,
+      # and it is never printed. Forks have no secret: skip with a notice instead of failing.
+      - name: Check Slack webhook
+        id: webhook
+        if: steps.message.outputs.notify == 'true'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          if [[ -n "$SLACK_WEBHOOK_URL" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::SLACK_WEBHOOK_URL is not set (e.g. in a fork): Slack notification skipped"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The payload file is sent as is (no templating), so commit messages need no YAML escaping.
+      - name: Send Slack message
+        if: steps.webhook.outputs.configured == 'true'
+        uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload-file-path: slack-payload.json
+          errors: true
