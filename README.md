@@ -64,7 +64,7 @@ flowchart TD
 The CI pipeline ([details](docs/ci.md)):
 
 ```mermaid
-flowchart LR
+flowchart TD
     lint["Lint<br/>ruff, mypy"]
     unit["Unit tests"]
     api["API tests"]
