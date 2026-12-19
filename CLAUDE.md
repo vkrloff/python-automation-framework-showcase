@@ -18,7 +18,8 @@ src/framework/          installable package `framework` (src layout)
   api/                  API clients wrapping requests.Session; return Pydantic models
   models/               Pydantic v2 models for every request/response payload
   data/                 test data factories (unique, randomized, typed)
-  reporting/            Allure metadata (environment, executor, defect categories)
+  notifications/        Slack notify policy and Block Kit message for CI
+  reporting/            Allure metadata (environment, executor, defect categories), report totals
   ui/                   Playwright UI layer
     pages/              page objects, one per SPA route
     components/         navbar, product card, dialogs

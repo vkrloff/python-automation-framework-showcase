@@ -1,4 +1,4 @@
-"""Allure report metadata: environment, executor and defect categories."""
+"""Allure report metadata (environment, executor, defect categories) and report totals."""
 
 from framework.reporting.allure_metadata import (
     Category,
@@ -8,12 +8,22 @@ from framework.reporting.allure_metadata import (
     load_categories,
     write_allure_metadata,
 )
+from framework.reporting.allure_summary import (
+    SUMMARY_FILE,
+    AllureStatistic,
+    AllureSummary,
+    load_statistic,
+)
 
 __all__ = [
+    "SUMMARY_FILE",
+    "AllureStatistic",
+    "AllureSummary",
     "Category",
     "Executor",
     "GitHubRun",
     "LaunchSettings",
     "load_categories",
+    "load_statistic",
     "write_allure_metadata",
 ]

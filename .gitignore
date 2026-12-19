@@ -45,3 +45,6 @@ load/reports/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Slack message built by `python -m framework.notifications` (local preview)
+slack-payload.json
