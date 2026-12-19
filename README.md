@@ -105,4 +105,5 @@ tests/
   ui/        UI tests
 load/        Locust scenarios
 docs/adr/    architecture decision records
+docs/exploratory/  exploratory testing session reports
 ```

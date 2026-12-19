@@ -7,9 +7,8 @@ import allure
 import pytest
 from playwright.sync_api import BrowserContext, Page
 
-from framework.api import AuthClient
 from framework.config import Settings
-from framework.data import RegisteredAccount
+from framework.models import Authentication
 from framework.ui import sign_in, skip_onboarding
 
 
@@ -28,15 +27,13 @@ def context(context: BrowserContext, base_url: str) -> BrowserContext:
 
 @pytest.fixture
 def authenticated_page(
-    page: Page,
-    context: BrowserContext,
-    base_url: str,
-    auth_client: AuthClient,
-    registered_user: RegisteredAccount,
+    page: Page, context: BrowserContext, base_url: str, user_authentication: Authentication
 ) -> Page:
-    """A page signed in as a fresh user, set up through the API instead of the login form."""
-    authentication = auth_client.login(registered_user.credentials.to_login_request())
-    sign_in(context, base_url, authentication)
+    """A page signed in as `registered_user`, set up through the API instead of the login form.
+
+    It shares the session of the API clients, so both see the same basket.
+    """
+    sign_in(context, base_url, user_authentication)
     return page
 
 

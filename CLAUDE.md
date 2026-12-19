@@ -31,6 +31,7 @@ tests/
 load/                   Locust scenarios (dependency group `load`)
 docs/                   test strategy, design notes
   adr/                  architecture decision records (copy 0000-template.md)
+  exploratory/          exploratory testing session reports
 ```
 
 Layering: `tests -> framework.ui / framework.api -> framework.models`. Tests never use raw

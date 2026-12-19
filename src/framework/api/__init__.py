@@ -2,6 +2,16 @@
 
 from framework.api.auth_client import AuthClient
 from framework.api.base_client import BaseApiClient
+from framework.api.basket_client import BasketClient
+from framework.api.checkout_client import CheckoutClient
+from framework.api.orders_client import OrdersClient
 from framework.api.products_client import ProductsClient
 
-__all__ = ["AuthClient", "BaseApiClient", "ProductsClient"]
+__all__ = [
+    "AuthClient",
+    "BaseApiClient",
+    "BasketClient",
+    "CheckoutClient",
+    "OrdersClient",
+    "ProductsClient",
+]

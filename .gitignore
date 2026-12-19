@@ -28,6 +28,9 @@ videos/
 screenshots/
 *.trace.zip
 
+# --- Playwright MCP (browser snapshots) ---
+.playwright-mcp/
+
 # --- Locust ---
 load/reports/
 
