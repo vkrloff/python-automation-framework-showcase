@@ -2,7 +2,14 @@
 
 import pytest
 
-from framework.models import ProductReview, SecurityQuestion, UserSecurityQuestionResponse
+from framework.models import (
+    CheckoutRequest,
+    OrderConfirmation,
+    OrderDetails,
+    ProductReview,
+    SecurityQuestion,
+    UserSecurityQuestionResponse,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -29,3 +36,21 @@ def test_review_id_comes_from_underscore_id() -> None:
 
     assert review.id == "mRZFpaBKGeekPuuwa"
     assert review.author == "admin@juice-sh.op"
+
+
+def test_checkout_request_is_nested_camel_case() -> None:
+    request = CheckoutRequest(
+        order_details=OrderDetails(address_id="7", delivery_method_id="1", payment_id="8")
+    )
+
+    assert request.model_dump(mode="json") == {
+        "orderDetails": {"addressId": "7", "deliveryMethodId": "1", "paymentId": "8"}
+    }
+
+
+def test_order_confirmation_is_parsed() -> None:
+    body = '{"orderConfirmation": "4047-c1bb9dee323e871c"}'
+
+    parsed = OrderConfirmation.model_validate_json(body)
+
+    assert parsed.order_confirmation == "4047-c1bb9dee323e871c"
