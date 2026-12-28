@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from framework.notifications.policy import Notification
+from framework.performance import LoadVerdict
 from framework.reporting import AllureStatistic, GitHubRun
 
 HEADER_MAX_LENGTH = 150
@@ -17,6 +18,8 @@ SUBJECT_MAX_LENGTH = 100
 """Commit subjects are cut to this many characters, so a long one does not flood the message."""
 SHORT_SHA_LENGTH = 7
 TEST_PREFIX = "[TEST] "
+MAX_LOAD_PROBLEMS = 5
+"""A load test message lists this many problems; the job summary has all of them."""
 
 
 class SlackModel(BaseModel):
@@ -91,12 +94,14 @@ class CommitInfo(SlackModel):
 
 
 class ReportInfo(SlackModel):
-    """What this run knows about its Allure report; both parts can be missing."""
+    """What this run knows about its results; every part can be missing."""
 
     statistic: AllureStatistic | None = None
     """Totals of the generated report; `None` when no report was generated."""
     url: str | None = None
     """The published report; `None` when this run did not deploy one."""
+    load_verdict: LoadVerdict | None = None
+    """Set for load test runs, which have no Allure report."""
 
 
 _HEADLINES: dict[Notification, tuple[str, str]] = {
@@ -138,7 +143,7 @@ def build_message(
         blocks=(
             HeaderBlock(text=HeaderText(text=header)),
             SectionBlock(fields=_run_fields(run, commit, subject)),
-            SectionBlock(text=Mrkdwn(text=_tests_line(report.statistic))),
+            SectionBlock(text=Mrkdwn(text=_results_text(report))),
             ActionsBlock(elements=_buttons(notification, run, report.url)),
         ),
     )
@@ -152,6 +157,24 @@ def _run_fields(run: GitHubRun, commit: CommitInfo, subject: str) -> tuple[Mrkdw
         Mrkdwn(text=f"*Commit*\n<{commit_url}|`{commit.short_sha}`> {escape_mrkdwn(subject)}"),
         Mrkdwn(text=f"*Author*\n{escape_mrkdwn(commit.author) or 'unknown'}"),
     )
+
+
+def _results_text(report: ReportInfo) -> str:
+    if report.load_verdict is not None:
+        return _load_text(report.load_verdict)
+    return _tests_line(report.statistic)
+
+
+def _load_text(verdict: LoadVerdict) -> str:
+    lines = [f"*Load test* `{verdict.profile}`: {verdict.status}"]
+    if verdict.stages:
+        peak = max(verdict.stages, key=lambda stage: stage.users)
+        lines[0] += f" ({peak.users} users, {peak.requests_per_second:.1f} requests/s)"
+    problems = verdict.problems[:MAX_LOAD_PROBLEMS]
+    lines += [f"• {escape_mrkdwn(shorten(problem, SUBJECT_MAX_LENGTH))}" for problem in problems]
+    if len(verdict.problems) > len(problems):
+        lines.append(f"• and {len(verdict.problems) - len(problems)} more")
+    return "\n".join(lines)
 
 
 def _tests_line(statistic: AllureStatistic | None) -> str:

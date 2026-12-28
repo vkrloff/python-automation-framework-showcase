@@ -22,6 +22,12 @@ from framework.notifications import (
 )
 from framework.notifications.cli import main
 from framework.notifications.slack import ActionsBlock, HeaderBlock, SectionBlock
+from framework.performance import (
+    LoadProfile,
+    LoadVerdict,
+    StageResult,
+    VerdictStatus,
+)
 from framework.reporting import AllureStatistic, GitHubRun, load_statistic
 
 pytestmark = pytest.mark.unit
@@ -435,3 +441,64 @@ def test_cli_treats_unreadable_runs_as_unknown(
     assert notification is None
     assert "::warning::Unreadable list of previous main runs" in capsys.readouterr().out
     assert cli_env.read_text(encoding="utf-8") == "notify=false\n"
+
+
+# ------------------------------------------------------------------------ load tests
+
+
+def load_verdict(*problems: str) -> LoadVerdict:
+    stage = StageResult(
+        users=40,
+        requests=3600,
+        failures=0,
+        requests_per_second=10.04,
+        p95_ms=80,
+        generator_cpu_percent=5,
+    )
+    return LoadVerdict(
+        profile=LoadProfile.LOAD,
+        status=VerdictStatus.FAILED,
+        problems=problems,
+        groups=(),
+        stages=(stage,),
+        max_failure_ratio=0.01,
+    )
+
+
+def test_load_message_shows_the_load_and_its_problems_instead_of_test_totals() -> None:
+    report = ReportInfo(load_verdict=load_verdict("order: p95 900 ms, limit 400 ms", "a <b> & c"))
+
+    message = build_message(Notification.FAILED, github_run(), COMMIT, report).to_json()
+
+    assert "*Load test* `load`: failed (40 users, 10.0 requests/s)" in message
+    assert "• order: p95 900 ms, limit 400 ms" in message
+    assert "a &lt;b&gt; &amp; c" in message
+    assert "*Tests*" not in message
+
+
+def test_load_message_caps_the_number_of_problems() -> None:
+    report = ReportInfo(load_verdict=load_verdict(*(f"problem {n}" for n in range(8))))
+
+    message = build_message(Notification.FAILED, github_run(), COMMIT, report).to_json()
+
+    assert "problem 4" in message
+    assert "problem 5" not in message
+    assert "• and 3 more" in message
+
+
+@pytest.mark.parametrize("verdict_written", [True, False])
+def test_cli_reports_a_failed_load_test(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, verdict_written: bool
+) -> None:
+    """The message is sent even when the run broke before it had a verdict."""
+    for name, value in GITHUB_ENV.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("NEEDS", '{"load": {"result": "failure"}}')
+    verdict, output = tmp_path / "verdict.json", tmp_path / "payload.json"
+    if verdict_written:
+        verdict.write_text(load_verdict("too slow").model_dump_json(), encoding="utf-8")
+
+    notification = main(["--load-verdict", str(verdict), "--output", str(output)])
+
+    assert notification is Notification.FAILED
+    assert ("too slow" in output.read_text(encoding="utf-8")) is verdict_written

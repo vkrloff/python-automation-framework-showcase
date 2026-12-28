@@ -1,7 +1,8 @@
 """Decide whether a CI run posts to Slack and, if so, write the message payload.
 
-Inputs come from the environment of the notify job (see `.github/workflows/ci.yml`) and from
-two files: the Allure report summary and the list of recent main runs from the GitHub API.
+Inputs come from the environment of the notify job (see `ci.yml` and `load.yml` in
+`.github/workflows`) and from files: the Allure report summary or the load test verdict, and the
+list of recent main runs from the GitHub API.
 Results go to `$GITHUB_OUTPUT` as `notify=true|false`; the payload goes to `--output`.
 """
 
@@ -23,6 +24,7 @@ from framework.notifications.policy import (
     previous_conclusion,
 )
 from framework.notifications.slack import CommitInfo, ReportInfo, build_message
+from framework.performance import LoadVerdict
 from framework.reporting import AllureStatistic, GitHubRun, load_statistic
 
 
@@ -67,7 +69,11 @@ def main(argv: Sequence[str] | None = None) -> Notification | None:
         notification,
         run,
         CommitInfo(sha=run.sha, subject=settings.commit_subject, author=settings.commit_author),
-        ReportInfo(statistic=_load_statistic(args.summary), url=settings.report_url),
+        ReportInfo(
+            statistic=_load_statistic(args.summary),
+            url=settings.report_url,
+            load_verdict=_load_verdict(args.load_verdict),
+        ),
         test_mode=settings.slack_test,
     )
     args.output.write_text(message.to_json(), encoding="utf-8")
@@ -80,6 +86,9 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build the Slack message for a CI run.")
     parser.add_argument(
         "--summary", type=Path, help="widgets/summary.json of the Allure report, if one was built"
+    )
+    parser.add_argument(
+        "--load-verdict", type=Path, help="verdict.json of a load test run, if one was written"
     )
     parser.add_argument(
         "--runs", type=Path, help="GitHub API list of recent completed main runs (JSON)"
@@ -101,9 +110,20 @@ def _load_statistic(path: Path | None) -> AllureStatistic | None:
     return load_statistic(path)
 
 
+def _load_verdict(path: Path | None) -> LoadVerdict | None:
+    if path is None:
+        return None
+    if not path.is_file():
+        print("::warning::No load test verdict: the run stopped before Locust could write one")
+        return None
+    return LoadVerdict.model_validate_json(path.read_text(encoding="utf-8"))
+
+
 def _load_runs(path: Path | None) -> tuple[WorkflowRun, ...]:
     """Return recent runs; an unreadable list only makes the previous result unknown."""
-    if path is None or not path.is_file():
+    if path is None:
+        return ()
+    if not path.is_file():
         print("::warning::No list of previous main runs: a fixed main cannot be detected")
         return ()
     try:
