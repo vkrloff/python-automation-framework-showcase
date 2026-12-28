@@ -1,7 +1,8 @@
 # CI pipeline
 
-One GitHub Actions workflow, [`ci.yml`](../.github/workflows/ci.yml), runs on every pull request, on
-every push to `main`, and on demand. The [README](../README.md#architecture) has a diagram.
+The main GitHub Actions workflow, [`ci.yml`](../.github/workflows/ci.yml), runs on every pull request, on
+every push to `main`, and on demand. Load tests have [their own](#load-tests). The
+[README](../README.md#architecture) has a diagram.
 
 ## Jobs
 
@@ -47,13 +48,20 @@ Pull requests do not publish. Their report is a run artifact named `allure-repor
 
 **Setup** (once per repository): **Settings → Pages → Source: GitHub Actions**.
 
+## Load tests
+
+[`load.yml`](../.github/workflows/load.yml) runs every Monday at 03:17 UTC with the `load` profile, and
+on demand with any profile. It never runs on pull requests and is not a required check
+([ADR 0003](adr/0003-load-tests-do-not-gate-prs.md)). The verdict is in the job summary, the full report
+in the `load-report` artifact. See [Load testing](load-testing.md).
+
 ## Supply chain and permissions
 
 - Every action is pinned to a full commit SHA, and [Dependabot](../.github/dependabot.yml) proposes
   updates weekly. The Allure download is checked against a SHA-256 checksum.
 - `uv.lock` is enforced (`UV_LOCKED`): an outdated lock file fails the run.
-- The workflow token is read-only by default. Only the deploy job can write to Pages, and it runs no
-  other third-party code.
+- In both workflows the token is read-only by default. Only the deploy job can write to Pages, and it
+  runs no other third-party code.
 - The Slack webhook URL is visible only to the two steps that need it.
 
 ## When a job fails

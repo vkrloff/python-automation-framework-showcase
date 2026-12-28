@@ -7,6 +7,9 @@ CI posts to Slack only when it matters:
   previous attempt);
 - never for pull requests, and never for a green run after a green run.
 
+[Load tests](load-testing.md) post only when a scheduled run fails. That message shows the profile, users,
+requests per second and the exceeded limits instead of test totals.
+
 The message shows the status, workflow and run number, branch, short commit SHA with its subject,
 author, and the test totals (passed / failed / broken / skipped) from the Allure report. It has
 buttons to the CI run and the published report. The notify job never changes the result of a run.
@@ -47,6 +50,9 @@ gh workflow run ci.yml --ref <branch> -f slack_test=true
 
 Or use **Actions → CI → Run workflow** and tick the Slack test box. A manual run has no report
 button, because only a push to `main` publishes the report.
+
+The load test workflow has the same option:
+`gh workflow run load.yml -f profile=smoke -f slack_test=true`.
 
 ## Local preview
 

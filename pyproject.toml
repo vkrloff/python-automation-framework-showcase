@@ -60,6 +60,8 @@ files = ["src", "tests", "load"]
 # files of different test folders do not clash.
 mypy_path = "src"
 explicit_package_bases = true
+# Locust ships type hints, but some of its functions have none.
+untyped_calls_exclude = ["locust"]
 plugins = ["pydantic.mypy"]
 
 [tool.pydantic-mypy]
@@ -75,9 +77,11 @@ testpaths = ["tests"]
 # Tests run in parallel, one pytest-xdist worker per CPU; `worksteal` rebalances when test
 # durations differ a lot (browser tests vs API calls). Use `-n 0` to debug in a single process.
 # See docs/adr/0001-parallel-execution.md.
+# `-p no:locust`: we use none of what the pytest plugin of Locust offers, and Locust must stay out of
+# this process (importing it patches the standard library with gevent).
 addopts = """-ra --strict-markers --strict-config --import-mode=importlib
     --screenshot=only-on-failure --tracing=retain-on-failure
-    -n auto --dist worksteal"""
+    -n auto --dist worksteal -p no:locust"""
 xfail_strict = true
 markers = [
     "unit: framework unit tests (no SUT needed)",
