@@ -1,17 +1,20 @@
-"""Base HTTP client: base URL, timeouts, model (de)serialisation and Allure reporting."""
+"""Base HTTP client: base URL, timeouts, path templates and model (de)serialisation."""
 
 from collections.abc import Mapping
 from types import TracebackType
 from typing import Self
+from urllib.parse import quote
 
-import allure
 import requests
 from pydantic import BaseModel
 
-from framework.api.allure_attach import attach_request, attach_response
+from framework.api.transport import (
+    JSON_CONTENT_TYPE,
+    AllureTransport,
+    HttpRequest,
+    RequestsTransport,
+)
 from framework.config import Settings
-
-JSON_CONTENT_TYPE = "application/json"
 
 
 def join_url(base: str, path: str) -> str:
@@ -19,14 +22,26 @@ def join_url(base: str, path: str) -> str:
     return f"{base.rstrip('/')}/{path.lstrip('/')}"
 
 
-class BaseApiClient:
-    """Thin wrapper over `requests.Session`. Returns data; never asserts expected results."""
+def fill_path(template: str, path_params: Mapping[str, str | int]) -> str:
+    """Fill the `{placeholders}` of a path template, percent-encoding every value."""
+    return template.format_map({k: quote(str(v), safe="") for k, v in path_params.items()})
 
-    def __init__(self, settings: Settings) -> None:
+
+class BaseApiClient:
+    """Builds typed requests and hands them to a transport.
+
+    Returns data; never asserts expected results.
+    """
+
+    def __init__(self, settings: Settings, transport: RequestsTransport | None = None) -> None:
+        """`transport` defaults to one with its own session that reports to Allure.
+
+        Clients given the same transport share its session, and so its authentication. Closing any
+        of them closes that session.
+        """
         self._base_url = settings.api_base_url
         self._timeout = (settings.connect_timeout, settings.read_timeout)
-        self._session = requests.Session()
-        self._session.headers["Accept"] = JSON_CONTENT_TYPE
+        self._transport = AllureTransport() if transport is None else transport
 
     def __enter__(self) -> Self:
         return self
@@ -40,30 +55,30 @@ class BaseApiClient:
         self.close()
 
     def close(self) -> None:
-        self._session.close()
+        self._transport.close()
 
     def set_auth_token(self, token: str) -> None:
-        """Authenticate the session the way the Juice Shop frontend does.
-
-        Most endpoints read the `Authorization: Bearer` header; some (e.g. `/rest/user/whoami`)
-        read the `token` cookie, so both are set.
-        """
-        self._session.headers["Authorization"] = f"Bearer {token}"
-        self._session.cookies.set("token", token)
+        """Send all further requests of this client's transport as the owner of `token`."""
+        self._transport.set_auth_token(token)
 
     def request(
         self,
         method: str,
         path: str,
         *,
+        path_params: Mapping[str, str | int] | None = None,
         body: BaseModel | None = None,
         params: Mapping[str, str] | None = None,
     ) -> requests.Response:
-        """Send a request whose body (if any) is a Pydantic model, serialised by alias."""
-        if body is None:
-            return self._send(method, path, data=None, content_type=None, params=params)
-        data = body.model_dump_json(by_alias=True, exclude_none=True)
-        return self._send(method, path, data=data, content_type=JSON_CONTENT_TYPE, params=params)
+        """Send a request whose body (if any) is a Pydantic model, serialised by alias.
+
+        Pass ids through `path_params` (`/rest/basket/{basket_id}`), not inside `path`: the
+        template is the request's name, and it must not change with the id.
+        """
+        content = None
+        if body is not None:
+            content = (body.model_dump_json(by_alias=True, exclude_none=True), JSON_CONTENT_TYPE)
+        return self._send(method, path, path_params=path_params, content=content, params=params)
 
     def request_raw_body(
         self,
@@ -78,7 +93,9 @@ class BaseApiClient:
 
         Intended for negative tests only: malformed JSON, wrong types, missing fields.
         """
-        return self._send(method, path, data=raw_body, content_type=content_type, params=params)
+        return self._send(
+            method, path, path_params=None, content=(raw_body, content_type), params=params
+        )
 
     @staticmethod
     def parse[M: BaseModel](response: requests.Response, model: type[M]) -> M:
@@ -92,20 +109,24 @@ class BaseApiClient:
     def _send(
         self,
         method: str,
-        path: str,
+        path_template: str,
         *,
-        data: str | bytes | None,
-        content_type: str | None,
+        path_params: Mapping[str, str | int] | None,
+        content: tuple[str | bytes, str] | None,
         params: Mapping[str, str] | None,
     ) -> requests.Response:
-        headers = {"Content-Type": content_type} if content_type else {}
-        url = join_url(self._base_url, path)
-        prepared = self._session.prepare_request(
-            requests.Request(method, url, headers=headers, data=data, params=params)
+        """Send a request; `content` is the body and its content type."""
+        data, content_type = content or (None, None)
+        path = fill_path(path_template, path_params or {})
+        return self._transport.send(
+            HttpRequest(
+                method=method,
+                name=path_template,
+                path=path,
+                url=join_url(self._base_url, path),
+                timeout=self._timeout,
+                headers={"Content-Type": content_type} if content_type else {},
+                data=data,
+                params=params,
+            )
         )
-        env = self._session.merge_environment_settings(prepared.url, {}, None, None, None)
-        with allure.step(f"{method} {path}"):
-            attach_request(prepared)
-            response = self._session.send(prepared, timeout=self._timeout, **env)
-            attach_response(response)
-        return response
