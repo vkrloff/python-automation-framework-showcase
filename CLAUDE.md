@@ -15,7 +15,8 @@ than test count.
 
 ```
 src/framework/          installable package `framework` (src layout)
-  api/                  API clients wrapping requests.Session; return Pydantic models
+  api/                  API clients; return Pydantic models. A transport sends the requests and
+                        reports them (Allure by default). Ids go in `path_params`, not the path
   models/               Pydantic v2 models for every request/response payload
   data/                 test data factories (unique, randomized, typed)
   notifications/        Slack notify policy and Block Kit message for CI

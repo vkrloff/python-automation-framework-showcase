@@ -22,13 +22,13 @@ and through the web UI.
 
 | Level | Tests | What is under test | Needs Juice Shop | Marker |
 |---|---:|---|---|---|
-| Unit | 120 | **The framework and CI tooling, not Juice Shop** | no | `unit` |
-| API | 8 | Juice Shop REST API | yes | `api` |
+| Unit | 132 | **The framework and CI tooling, not Juice Shop** | no | `unit` |
+| API | 10 | Juice Shop REST API | yes | `api` |
 | UI | 19 | Juice Shop in the browser | yes | `ui` |
 | Load | planned | Juice Shop under concurrent users (Locust) | yes | n/a |
 
-Counts as of 2026-12-19, with each parametrized case counted once. **Juice Shop itself is covered by
-27 tests (8 API + 19 UI).** The total in the Allure report also includes the 120 unit tests.
+Counts as of 2026-12-28, with each parametrized case counted once. **Juice Shop itself is covered by
+29 tests (10 API + 19 UI).** The total in the Allure report also includes the 132 unit tests.
 
 ### Unit: is the tooling correct?
 
@@ -38,13 +38,14 @@ tooling has its own tests. They take milliseconds and never contact Juice Shop. 
 - the Slack notification policy (failed, fixed, stay quiet) and the message it builds;
 - Allure metadata, the defect category rules, and the lookup of a failed test for the Jira skill;
 - data factories: unique values, values within the form limits, choice of a product in stock;
+- API client requests: endpoint names, URLs, headers, and what is reported to Allure;
 - small helpers: URL joining, price formatting, card number masking, the browser session script;
 - parsing of API models with unusual shapes.
 
 ### API: does the backend keep its contract?
 
-Registration, login (valid and wrong password), the authenticated session, the product list and
-search. Every successful response is parsed into a Pydantic model, so a missing or mistyped field
+Registration, login (valid and wrong password), the authenticated session, the product list, search,
+removing a basket item, and checkout up to a trackable order. Every successful response is parsed into a Pydantic model, so a missing or mistyped field
 fails the test.
 
 ### UI: do the user flows work?
@@ -133,7 +134,7 @@ API and UI tests start only after lint and unit tests pass. Details are in
 
 ## Known gaps
 
-- API coverage is narrow. Basket, checkout, order and review endpoints are used for setup and
-  cross-checks in UI tests, but have no API tests of their own.
+- API coverage is narrow. Basket and checkout have only their main path covered, and reviews,
+  addresses and cards are used for setup and cross-checks but have no API tests of their own.
 - There are no authorization tests, such as one user trying to read another user's basket.
 - UI tests run in one browser engine.
