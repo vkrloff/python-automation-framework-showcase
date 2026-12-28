@@ -32,6 +32,8 @@ def render_summary(verdict: LoadVerdict) -> str:
             for stage in verdict.stages
         ),
         "",
+        f"At most {verdict.max_failure_ratio:.0%} of requests may fail in each group.",
+        "",
         f"Think time after each step: {_think_times()}.",
         "",
     ]
@@ -40,8 +42,6 @@ def render_summary(verdict: LoadVerdict) -> str:
 
 def _notes(verdict: LoadVerdict) -> list[str]:
     notes = []
-    if verdict.max_failure_ratio is None:
-        notes.append("This profile has no limits yet: only broken scenarios fail it.")
     if verdict.stages and verdict.profile is LoadProfile.STRESS:
         point = saturation_point(verdict.stages)
         most = max(stage.users for stage in verdict.stages)

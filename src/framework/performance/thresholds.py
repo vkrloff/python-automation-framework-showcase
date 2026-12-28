@@ -48,12 +48,8 @@ class ProfileLimits(BaseModel):
 
     max_failure_ratio: NonNegativeFloat
     """Applied to every group, so a broken checkout cannot hide behind many catalogue requests."""
-    p95_ms: dict[EndpointGroup, int] | None = None
-    """`None`: response times are reported, not judged."""
-
-
-LIMITS: dict[LoadProfile, ProfileLimits] = {}
-"""Filled from CI baseline runs. A profile without limits is only checked for broken scenarios."""
+    p95_ms: dict[EndpointGroup, int]
+    """The response times of a group that is not listed are reported, not judged."""
 
 
 def p95_limit(worst_baseline_ms: int, floor_ms: int) -> int:
@@ -63,6 +59,34 @@ def p95_limit(worst_baseline_ms: int, floor_ms: int) -> int:
     rounded up to 10 ms.
     """
     return max(floor_ms, ceil(worst_baseline_ms * P95_HEADROOM / 10) * 10)
+
+
+P95_FLOOR_MS = 100
+MAX_FAILURE_RATIO = 0.01
+
+WORST_BASELINE_P95_MS: dict[LoadProfile, dict[EndpointGroup, int]] = {
+    # The other groups send fewer than MIN_P95_SAMPLES requests in this profile.
+    LoadProfile.SMOKE: {EndpointGroup.CATALOG: 46, EndpointGroup.BASKET: 23},
+    LoadProfile.LOAD: {
+        EndpointGroup.CATALOG: 24,
+        EndpointGroup.AUTH: 30,
+        EndpointGroup.BASKET: 190,  # one outlier run; the other two had 16 and 17
+        EndpointGroup.CHECKOUT_DATA: 20,
+        EndpointGroup.ORDER: 200,  # the same outlier run; the other two had 38 and 35
+    },
+    # Stress looks for the point where response times rise, so they are not judged.
+    LoadProfile.STRESS: {},
+}
+"""The highest of three runs on GitHub runners, 2026-12-28 (ADR 0003). Do not replace these with
+local results: the limits are enforced on GitHub runners."""
+
+LIMITS: dict[LoadProfile, ProfileLimits] = {
+    profile: ProfileLimits(
+        max_failure_ratio=MAX_FAILURE_RATIO,
+        p95_ms={group: p95_limit(worst, P95_FLOOR_MS) for group, worst in baseline.items()},
+    )
+    for profile, baseline in WORST_BASELINE_P95_MS.items()
+}
 
 
 class VerdictStatus(StrEnum):
@@ -109,8 +133,7 @@ class LoadVerdict(BaseModel):
     """Why the run did not pass."""
     groups: tuple[GroupResult, ...]
     stages: tuple[StageResult, ...]
-    max_failure_ratio: float | None
-    """`None` when the profile has no limits yet."""
+    max_failure_ratio: NonNegativeFloat
 
     @property
     def exit_code(self) -> int:
@@ -118,15 +141,13 @@ class LoadVerdict(BaseModel):
 
 
 def evaluate(run: LoadRun, limits: Mapping[LoadProfile, ProfileLimits] = LIMITS) -> LoadVerdict:
-    """Judge a run. Broken scenarios fail it even when the profile has no limits."""
-    profile_limits = limits.get(run.profile)
+    """Judge a run against the limits of its profile, and check that its scenarios worked."""
+    profile_limits = limits[run.profile]
     groups = tuple(_group_result(group, run.requests, profile_limits) for group in EndpointGroup)
     if run.invalid_reason is not None:
         status, problems = VerdictStatus.INVALID, [run.invalid_reason]
     else:
-        problems = _scenario_problems(run, groups)
-        if profile_limits is not None:
-            problems += _limit_problems(groups, profile_limits)
+        problems = _scenario_problems(run, groups) + _limit_problems(groups, profile_limits)
         status = VerdictStatus.FAILED if problems else VerdictStatus.PASSED
     return LoadVerdict(
         profile=run.profile,
@@ -134,22 +155,21 @@ def evaluate(run: LoadRun, limits: Mapping[LoadProfile, ProfileLimits] = LIMITS)
         problems=tuple(problems),
         groups=groups,
         stages=run.stages,
-        max_failure_ratio=profile_limits.max_failure_ratio if profile_limits else None,
+        max_failure_ratio=profile_limits.max_failure_ratio,
     )
 
 
 def _group_result(
-    group: EndpointGroup, requests: Sequence[RequestStats], limits: ProfileLimits | None
+    group: EndpointGroup, requests: Sequence[RequestStats], limits: ProfileLimits
 ) -> GroupResult:
     members = [stats for stats in requests if GROUP_OF_REQUEST.get(stats.name) is group]
     count = sum(stats.requests for stats in members)
-    judged = limits is not None and limits.p95_ms is not None and count >= MIN_P95_SAMPLES
     return GroupResult(
         group=group,
         requests=count,
         failures=sum(stats.failures for stats in members),
         p95_ms=percentile(merge_histograms(stats.response_times for stats in members), P95),
-        p95_limit_ms=limits.p95_ms[group] if judged and limits and limits.p95_ms else None,
+        p95_limit_ms=limits.p95_ms.get(group) if count >= MIN_P95_SAMPLES else None,
     )
 
 

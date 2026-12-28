@@ -7,6 +7,7 @@ import pytest
 
 from framework.errors import PreconditionError
 from framework.models import Product, StockLevel
+from framework.performance import LIMITS as COMMITTED_LIMITS
 from framework.performance import (
     PROFILES,
     USER_MIX,
@@ -37,7 +38,7 @@ LIMITS = {
     LoadProfile.LOAD: ProfileLimits(
         max_failure_ratio=0.01, p95_ms=dict.fromkeys(EndpointGroup, LIMIT_MS)
     ),
-    LoadProfile.STRESS: ProfileLimits(max_failure_ratio=0.01),
+    LoadProfile.STRESS: ProfileLimits(max_failure_ratio=0.01, p95_ms={}),
 }
 
 
@@ -244,7 +245,6 @@ def test_stress_judges_failures_but_not_response_times() -> None:
     assert evaluate(failing, LIMITS).exit_code == 1
 
 
-@pytest.mark.parametrize("limits", [LIMITS, {}], ids=["with-limits", "without-limits"])
 @pytest.mark.parametrize(
     ("run", "problem"),
     [
@@ -259,10 +259,8 @@ def test_stress_judges_failures_but_not_response_times() -> None:
         pytest.param(load_run(exceptions=("ValidationError",)), "ValidationError", id="exception"),
     ],
 )
-def test_broken_scenarios_always_fail(
-    run: LoadRun, problem: str, limits: dict[LoadProfile, ProfileLimits]
-) -> None:
-    verdict = evaluate(run, limits)
+def test_broken_scenarios_fail_the_run(run: LoadRun, problem: str) -> None:
+    verdict = evaluate(run, LIMITS)
 
     assert verdict.exit_code == 1
     assert len(verdict.problems) == 1
@@ -288,6 +286,25 @@ def test_invalid_run_is_not_reported_as_a_failure_of_the_shop() -> None:
 )
 def test_p95_limit_has_headroom_and_a_floor(worst: int, floor: int, limit: int) -> None:
     assert p95_limit(worst, floor) == limit
+
+
+def test_every_profile_has_the_approved_limits() -> None:
+    """A changed limit must show up in review here, not only as a changed baseline value."""
+    assert {profile: limits.max_failure_ratio for profile, limits in COMMITTED_LIMITS.items()} == (
+        dict.fromkeys(LoadProfile, 0.01)
+    )
+    assert COMMITTED_LIMITS[LoadProfile.SMOKE].p95_ms == {
+        EndpointGroup.CATALOG: 100,
+        EndpointGroup.BASKET: 100,
+    }
+    assert COMMITTED_LIMITS[LoadProfile.LOAD].p95_ms == {
+        EndpointGroup.CATALOG: 100,
+        EndpointGroup.AUTH: 100,
+        EndpointGroup.BASKET: 380,
+        EndpointGroup.CHECKOUT_DATA: 100,
+        EndpointGroup.ORDER: 400,
+    }
+    assert COMMITTED_LIMITS[LoadProfile.STRESS].p95_ms == {}
 
 
 # ------------------------------------------------------------------------ summary
