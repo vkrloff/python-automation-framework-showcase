@@ -15,9 +15,6 @@ on:
         description: "Send a [TEST] Slack message whatever the result (checks the webhook setup)"
         type: boolean
         default: false
-  # TEMPORARY, for the baseline: runs the profile named in the tag, `load-baseline/<profile>/<n>`.
-  push:
-    tags: ["load-baseline/**"]
 
 permissions:
   contents: read
@@ -54,9 +51,6 @@ jobs:
         env:
           PROFILE: ${{ inputs.profile || 'load' }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/load-baseline/* ]]; then # TEMPORARY, see `push` above
-            PROFILE=$(cut -d/ -f4 <<< "$GITHUB_REF")
-          fi
           mkdir -p load/reports
           while true; do
             echo "$(date +%s),$(docker stats --no-stream --format '{{.CPUPerc}}' juice-shop)"

@@ -1,7 +1,7 @@
 # Juice Shop QA: test automation framework in Python
 
-API and UI test automation for [OWASP Juice Shop](https://owasp-juice.shop), an online store, with a
-typed framework, parallel runs and a full CI pipeline from pull request to published report.
+API, UI and load test automation for [OWASP Juice Shop](https://owasp-juice.shop), an online store,
+with a typed framework, parallel runs and a full CI pipeline from pull request to published report.
 
 [![CI](https://github.com/vkrloff/python-automation-framework-showcase/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vkrloff/python-automation-framework-showcase/actions/workflows/ci.yml)
 [![Allure report](https://img.shields.io/badge/test%20report-Allure-blue)](https://vkrloff.github.io/python-automation-framework-showcase/)
@@ -11,7 +11,7 @@ typed framework, parallel runs and a full CI pipeline from pull request to publi
 the latest run on `main`, with history.
 
 **Stack:** Python 3.13, pytest, Playwright, requests, Pydantic v2, Allure, Docker Compose, GitHub
-Actions, uv, ruff, mypy.
+Actions, Locust, uv, ruff, mypy.
 
 ## What this project demonstrates
 
@@ -35,6 +35,8 @@ Actions, uv, ruff, mypy.
   [unit tests](tests/unit/test_notifications.py).
 - **Exploratory testing** with Playwright MCP: a [session report](docs/exploratory/2026-12-16-juice-shop-session.md)
   with findings and six scenarios, all automated since.
+- **Load tests with a verdict:** [Locust users](load/users.py) reuse the API clients, and
+  [limits per endpoint group](docs/load-testing.md) come from measured CI runs.
 - **AI-assisted bug filing:** the [`/file-jira-bug`](.claude/skills/file-jira-bug/SKILL.md) Claude Code
   skill drafts a Jira issue from a failed CI test. A person triages first and confirms the draft.
 
@@ -115,10 +117,12 @@ src/framework/
   ui/              page objects, components, browser session
   reporting/       Allure metadata, defect categories, failure lookup
   notifications/   Slack policy and message
+  performance/     load profiles, limits and verdict
 tests/
   unit/            tests of the framework itself
   api/             Juice Shop API tests
   ui/              Juice Shop UI tests
+load/              Locust users, load shape and hooks
 docs/              strategy, guides, decision records, exploratory report
 .claude/skills/    the /file-jira-bug skill
 ```
@@ -127,6 +131,8 @@ docs/              strategy, guides, decision records, exploratory report
 
 - **API tests** check the backend contract; **UI tests** check the main customer flows up to a placed
   order. **Unit tests** check the framework and CI tooling, not Juice Shop.
+- **Load tests** run weekly and on demand, not on pull requests, because shared runners are too noisy to
+  block a merge.
 - Every test creates its own data and can run alone, in any order and in parallel.
 - No automatic retries and no fixed delays: a flaky test is investigated, not hidden.
 - Juice Shop is vulnerable on purpose, so its intended vulnerabilities are not reported as defects.
@@ -139,6 +145,8 @@ Full version, including test counts per level and known gaps: [Test strategy](do
   available but off, because measurements showed no gain at this size.
 - [ADR 0002](docs/adr/0002-slack-notifications.md): notify Slack only about a failed or fixed `main`,
   through the official Slack action.
+- [ADR 0003](docs/adr/0003-load-tests-do-not-gate-prs.md): run load tests on a schedule, not as a pull
+  request check, with limits taken from CI runs.
 
 ## Reporting, notifications and bug triage
 
@@ -167,7 +175,6 @@ current UI tests.
 
 ## Roadmap
 
-- Load tests with Locust
 - Security tests, starting with authorization between users
 - Accessibility checks, based on the findings of the exploratory session
 

@@ -7,7 +7,7 @@ repository, and why.
 
 **In scope:** the customer's main path through the shop: registration, login, catalogue and search,
 product details, reviews, basket, checkout and order confirmation. It is tested through the REST API
-and through the web UI.
+and through the web UI. The same path is also load tested.
 
 **Out of scope:**
 
@@ -16,19 +16,20 @@ and through the web UI.
   search terms).
 - **Browsers other than Chromium**, and mobile layouts.
 - **Admin features, the deluxe membership and the chatbot.**
-- **Load, security and accessibility testing.** These are on the [roadmap](../README.md#roadmap).
+- **Security and accessibility testing.** These are on the [roadmap](../README.md#roadmap).
 
 ## Test levels
 
 | Level | Tests | What is under test | Needs Juice Shop | Marker |
 |---|---:|---|---|---|
-| Unit | 132 | **The framework and CI tooling, not Juice Shop** | no | `unit` |
+| Unit | 181 | **The framework and CI tooling, not Juice Shop** | no | `unit` |
 | API | 10 | Juice Shop REST API | yes | `api` |
 | UI | 19 | Juice Shop in the browser | yes | `ui` |
-| Load | planned | Juice Shop under concurrent users (Locust) | yes | n/a |
+| Load | 3 profiles | Juice Shop under concurrent users (Locust) | yes | n/a |
 
 Counts as of 2026-12-28, with each parametrized case counted once. **Juice Shop itself is covered by
-29 tests (10 API + 19 UI).** The total in the Allure report also includes the 132 unit tests.
+29 tests (10 API + 19 UI).** The total in the Allure report also includes the 181 unit
+tests. Load tests are not part of it.
 
 ### Unit: is the tooling correct?
 
@@ -39,6 +40,7 @@ tooling has its own tests. They take milliseconds and never contact Juice Shop. 
 - Allure metadata, the defect category rules, and the lookup of a failed test for the Jira skill;
 - data factories: unique values, values within the form limits, choice of a product in stock;
 - API client requests: endpoint names, URLs, headers, and what is reported to Allure;
+- load test profiles, limits, verdict and summary;
 - small helpers: URL joining, price formatting, card number masking, the browser session script;
 - parsing of API models with unusual shapes.
 
@@ -59,6 +61,13 @@ UI tests drive only the steps they are about. Where the backend state matters, t
 result through the API: the checkout test reads the placed order back, for example.
 
 The `smoke` marker selects the critical path across API and UI: `uv run pytest -m smoke`.
+
+### Load: does it hold up under concurrent users?
+
+Three kinds of virtual customers browse, fill a basket and order through the same API clients. Limits
+apply per endpoint group: p95 response time and share of failed requests. They run weekly and on demand
+and do not block pull requests ([ADR 0003](adr/0003-load-tests-do-not-gate-prs.md)). Profiles, think
+times and limits are in [Load testing](load-testing.md).
 
 ### Choosing what to automate
 
@@ -138,3 +147,5 @@ API and UI tests start only after lint and unit tests pass. Details are in
   addresses and cards are used for setup and cross-checks but have no API tests of their own.
 - There are no authorization tests, such as one user trying to read another user's basket.
 - UI tests run in one browser engine.
+- Load limits catch only large slowdowns. Two of them rest on a single outlier run, and the capacity of
+  the shop is unknown: `stress` found no saturation up to 200 users.

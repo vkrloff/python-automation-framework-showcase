@@ -20,6 +20,7 @@ src/framework/          installable package `framework` (src layout)
   models/               Pydantic v2 models for every request/response payload
   data/                 test data factories (unique, randomized, typed)
   notifications/        Slack notify policy and Block Kit message for CI
+  performance/          load profiles, limits, verdict (never imports Locust)
   reporting/            Allure metadata (environment, executor, defect categories), report totals
   ui/                   Playwright UI layer
     pages/              page objects, one per SPA route
@@ -30,7 +31,8 @@ tests/
   unit/                 framework unit tests, no SUT (marker: unit)
   api/                  API tests (marker: api)
   ui/                   UI tests (marker: ui)
-load/                   Locust scenarios (dependency group `load`)
+load/                   Locust users, shape, hooks (dependency group `load`); the only place that
+                        may import `locust`, because the import patches the process with gevent
 docs/                   test strategy, design notes
   adr/                  architecture decision records (copy 0000-template.md)
   exploratory/          exploratory testing session reports
@@ -50,6 +52,7 @@ uv run pytest -n 0                     # single process, for debugging
 uv run pytest -m unit                  # framework unit tests (no SUT needed)
 uv run pytest -m api                   # API tests only
 uv run pytest -m ui                    # UI tests only
+uv run locust -f load/locustfile.py --headless --load-profile smoke   # see docs/load-testing.md
 uv run ruff check . && uv run ruff format --check .
 uv run mypy                            # strict type check (src, tests, load)
 uv run pre-commit run --all-files      # every quality gate
